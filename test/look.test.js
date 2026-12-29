@@ -1,0 +1,31 @@
+const test = require('node:test'), eq = require('node:assert').strictEqual, looker = require('../src/look');
+const T0 = 1.8e12, P = (path, chats = [], o = {}) => ({ id: path, path, name: path.split(/[\\/]/).pop(), chats, ...o });
+const got = (o = {}) => ({ found: true, app: true, linked: true, live: [], done: [], state: { projects: [P('C:\\code\\web', [{ sid: 'a', title: 'Sửa giỏ hàng' }]), P('\\\\wsl.localhost\\Ubuntu\\home\\nah\\api', [{ sid: 'gpt-b', custom: 'Tên tự đặt', title: 'cũ' }])] }, ...o });
+const live = (sid, o = {}) => ({ sid, cwd: 'C:\\code\\web', title: '', asks: [], busy: true, ...o });
+
+test('không có Nah Center', () => eq(looker()({ found: false }).center, 'none'));
+test('project rảnh vẫn hiện, đúng nơi', () => { const r = looker()(got(), T0); eq(r.projects.length, 2); eq(r.projects[0].state, 'idle'); eq(r.projects[0].last, 'Sửa giỏ hàng'); eq(r.projects[1].place, 'Ubuntu'); });
+test('đang chạy từ trước khi Satellite mở thì không bịa giờ bắt đầu', () => { const l = looker(); eq(l(got({ live: [live('a')] }), T0).projects[0].sessions[0].since, 0); eq(l(got({ live: [live('a')] }), T0 + 2000).projects[0].sessions[0].since, 0); });
+test('thấy lúc bắt đầu thì có giờ, và giữ giờ đó', () => { const l = looker(); l(got(), T0); l(got({ live: [live('a')] }), T0 + 2000); eq(l(got({ live: [live('a')] }), T0 + 9000).projects[0].sessions[0].since, T0 + 2000); });
+test('đợi bạn thắng đang chạy', () => { const p = looker()(got({ live: [live('a', { asks: ['Bash'] }), live('c')] }), T0).projects[0]; eq(p.state, 'need'); eq(p.sessions[0].ask, 'Xin phép chạy lệnh'); eq(p.sessions.length, 2); });
+test('không biết loại câu hỏi thì nói chung', () => eq(looker()(got({ live: [live('a', { asks: [''] })] }), T0).projects[0].sessions[0].ask, 'Đang chờ bạn trả lời'));
+test('xong, rồi 30 phút sau về nhóm không có gì mới', () => { const l = looker(); l(got({ live: [live('a')] }), T0); eq(l(got(), T0 + 2000).projects[0].state, 'done'); const p = l(got(), T0 + 2000 + 31 * 60e3).projects[0]; eq(p.state, 'idle'); eq(p.sessions[0].end, T0 + 2000); });
+test('chạy lại thì bỏ dấu xong', () => { const l = looker(); l(got({ live: [live('a')] }), T0); l(got(), T0 + 2000); const p = l(got({ live: [live('a')] }), T0 + 4000).projects[0]; eq(p.state, 'run'); eq(p.sessions[0].since, T0 + 4000); });
+test('đóng tab giữa chừng thì không báo xong', () => { const l = looker(); l(got({ live: [live('a')] }), T0); eq(l(got({ state: { projects: [P('C:\\code\\web')] } }), T0 + 2000).projects[0].state, 'idle'); });
+test('xong lúc app tắt: lấy từ done.json, giữ cả khi tiến trình nền đã thoát', () => { const l = looker(); l(got({ app: false, live: [live('a')] }), T0); const p = l(got({ app: false, linked: false, done: [{ sid: 'a', cwd: 'C:\\code\\web', at: T0 + 5000, bad: true }] }), T0 + 9000).projects[0]; eq(p.state, 'done'); eq(p.sessions[0].bad, true); });
+test('tên tự đặt, bên ChatGPT', () => { const s = looker()(got({ live: [live('gpt-b', { title: 'x' })] }), T0).projects[1].sessions[0]; eq(s.title, 'Tên tự đặt'); eq(s.ai, 'ChatGPT'); });
+test('đường dẫn viết khác vẫn ra đúng project', () => { eq(looker.norm('C:\\Code\\Web\\'), looker.norm('c:/code/web')); eq(looker.norm('\\\\wsl$\\Ubuntu\\home\\x'), looker.norm('\\\\wsl.localhost\\Ubuntu\\home\\x')); });
+test('project đã bỏ khỏi danh sách mà còn phiên chạy thì vẫn hiện', () => { const r = looker()(got({ live: [live('z', { cwd: '/home/nah/khac' })] }), T0); eq(r.projects.length, 3); eq(r.projects[2].name, 'khac'); });
+test('hai project trùng tên thì kèm folder cha', () => { const r = looker()(got({ state: { projects: [P('C:\\a\\web'), P('C:\\b\\web')] } }), T0); eq(r.projects[0].name, 'web (a)'); eq(r.projects[1].name, 'web (b)'); });
+const withTabs = (state, o = {}, more = {}) => got({ tabs: [{ path: 'C:\\code\\web', tabs: [{ id: 't1', kind: 'chat', sid: 'a', title: 'Sửa giỏ hàng', state, ...o }] }], ...more });
+test('xem rồi trong Nah Center thì thôi báo xong; chưa xem thì còn báo dù đã lâu', () => { const l = looker(); l(withTabs('run', {}, { live: [live('a')] }), T0); eq(l(withTabs('done'), T0 + 2000).projects[0].state, 'done'); eq(l(withTabs('done'), T0 + 5 * 3600e3).projects[0].state, 'done'); eq(l(withTabs('idle'), T0 + 5 * 3600e3 + 2000).projects[0].state, 'idle'); });
+test('xong từ trước khi Satellite mở mà chưa xem: hiện, không bịa giờ', () => { const s = looker()(withTabs('done'), T0).projects[0].sessions[0]; eq(s.state, 'done'); eq(s.end, 0); });
+test('bạn tự dừng thì không phải lỗi', () => { const l = looker(); l(withTabs('run', {}, { live: [live('a')] }), T0); eq(l(withTabs('done', { bad: false }, { live: [live('a', { busy: false, bad: true })] }), T0 + 2000).projects[0].sessions[0].bad, false); });
+test('terminal hiện theo Nah Center, terminal lặng thì chỉ đếm', () => { const T = (id, state, used = true) => ({ id, kind: 'term', title: 'npm run dev', state, used }); const p = looker()(got({ tabs: [{ path: 'C:\\code\\web', tabs: [T('t2', 'run'), T('t3', 'idle'), T('t4', 'idle', false)] }] }), T0).projects[0]; eq(p.state, 'run'); eq(p.sessions[0].ai, 'Terminal'); eq(p.terms, 1); });
+test('hết limit thì nói giờ chạy tiếp, và ở lại đó tới khi chạy', () => { const l = looker(), st = { projects: [P('C:\\code\\web', [{ sid: 'a', hold: { at: T0 + 9e6, on: true } }])] }; l(got({ state: st, live: [live('a')] }), T0); l(got({ state: st }), T0 + 2000); const p = l(got({ state: st }), T0 + 40 * 60e3).projects[0]; eq(p.state, 'done'); eq(p.sessions[0].limit.at, T0 + 9e6); eq(p.sessions[0].limit.auto, true); eq(p.sessions[0].bad, false); });
+test('nối với phần thông báo: từ trạng thái tới tin gửi đi', () => {
+  const out = [], step = require('../src/alerts')(a => out.push(a.note)), l = looker(), at = (g, s) => { l(g, T0 + s * 1000); step(l.watch, T0 + s * 1000); };
+  at(got(), 0); at(got({ live: [live('a')] }), 2); at(got({ live: [live('a', { asks: ['AskUserQuestion'] })] }), 80); at(got({ live: [live('a', { asks: ['AskUserQuestion'] })] }), 96); at(got(), 100); at(got(), 116);
+  eq(out.map(n => `${n.title} | ${n.body}`).join('; '), 'web cần bạn | Claude: Có câu hỏi cho bạn; web vừa xong | Phiên Claude');
+});
+test('không đưa ra đường dẫn, mã phiên', () => { const s = JSON.stringify(looker()(got({ live: [live('a')] }), T0)); eq(/code|home|\"a\"|gpt-b|sid|cwd/.test(s), false); });

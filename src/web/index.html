@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#181818">
+<meta name="color-scheme" content="dark">
+<title>Nah Satellite</title>
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Nah Satellite</h1>
+  <div class="acts"><button id="bell" class="ghost" hidden>Thông báo</button><button id="add" class="ghost" hidden>Thêm thiết bị</button></div>
+</header>
+<p id="sample" class="bar" hidden>Dữ liệu mẫu, không phải project thật</p>
+<p id="lost" class="bar warn" role="status" hidden></p>
+<main id="main" aria-busy="true"></main>
+<dialog id="devices" aria-labelledby="dtitle">
+  <h2 id="dtitle">Thêm điện thoại hoặc laptop khác</h2>
+  <div id="way" aria-live="polite"></div>
+  <p id="code"></p>
+  <p id="until" class="dim" role="status"></p>
+  <h3 id="ltitle" hidden>Đã ghép</h3>
+  <ul id="dlist"></ul>
+  <div class="row"><button id="again" class="ghost">Lấy mã khác</button><button id="close" class="primary">Xong</button></div>
+</dialog>
+<dialog id="notices" aria-labelledby="ntitle">
+  <h2 id="ntitle">Thông báo trên thiết bị này</h2>
+  <p id="nnote" class="dim"></p>
+  <label class="opt"><span>Project cần bạn<small>Khi quá 15 giây bạn chưa trả lời</small></span><input type="checkbox" id="wneed" role="switch"></label>
+  <label class="opt"><span>Phiên vừa xong<small>Lượt chạy từ 1 phút trở lên</small></span><input type="checkbox" id="wdone" role="switch"></label>
+  <p id="nerr" class="err" role="alert"></p>
+  <p class="dim small">Thông báo chỉ có tên project và trạng thái, được mã hóa trên máy tính. Nó đi qua máy chủ thông báo của hãng làm trình duyệt, hãng đó không đọc được nội dung.</p>
+  <div class="row"><button id="ntest" class="ghost" hidden>Gửi thử</button><button id="nclose" class="primary">Xong</button></div>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

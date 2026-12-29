@@ -1,0 +1,56 @@
+diff --git a/src/app.js b/src/app.js
+index a5d8e74..65c6dd1 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -513,6 +513,12 @@ function paint() {
+     if (!count[k]) continue; const sp = el('span', k); sp.append(el('b', '', count[k]), ' ' + w); sum.append(sp);
+   }
+   if (!sum.children.length) sum.textContent = projects.length ? T`${projects.length} project, không có gì chờ bạn` : 'Nah Center';
++  tellTabs();
++}
++// main.js ghi lại cho Nah Satellite đọc; không có gì đổi thì thôi
++function tellTabs() {
++  const l = projects.map(p => ({ path: p.path, tabs: p.terms.filter(t => t.kind === 'chat' || t.kind === 'term').map(t => ({ id: t.id, kind: t.kind, title: label(t), state: t.status, ...(t.kind === 'chat' ? { sid: t.sid || '', bad: !!t.final?.bad } : { used: !!t.used }) })) })), s = JSON.stringify(l);
++  if (s !== tellTabs.last) { tellTabs.last = s; nah.tabs(l); }
+ }
+ 
+ // ================= usage =================
+diff --git a/src/host.js b/src/host.js
+index a03f49c..1904a63 100644
+--- a/src/host.js
++++ b/src/host.js
+@@ -26,6 +26,8 @@ const own = {      // mấy lệnh này giữ nguyên qua mọi phiên bản, đ
+   'host:who': () => ({ proto: PROTO, pid: process.pid, live: eng.live() }),
+   'host:loose': () => { eng.loose(20000); return eng.live(); },      // giao diện vừa tải lại: để nó nhận lại các phiên
+   'host:chats': () => [...eng.chats.values()].map(c => ({ id: c.id, pid: c.pid, distro: c.wsl?.distro || '' })),
++  // cho Nah Satellite: đủ để biết phiên nào đang làm, đang đợi gì, từ lúc nào. Chỉ có tên công cụ của câu hỏi, không có nội dung.
++  'host:look': () => { const on = new Set(eng.live().map(x => x.id)); return [...eng.chats.values()].map(c => ({ sid: c.sid || c.id, cwd: c.cwd, title: c.title || c.wish || '', busy: on.has(c.id), since: c.turn ? c.since : 0, asks: [...c.asks.values()].map(a => a.show.name), bad: !!c.said?.bad })); },
+   'host:lang': l => { T.set(l); return true; },
+   'host:stop': () => { eng.stopAll(); setTimeout(quit, 300); return true; },
+ };
+diff --git a/src/main.js b/src/main.js
+index d0615bf..fc5f402 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -289,6 +289,8 @@ ipcMain.on('save', (_, patch) => {
+   if (patch.notify) toasts.show({ id: 'thu', title: T('Thông báo đã bật'), body: T('Khi bạn ở app khác, Nah Center báo ở đây lúc một phiên cần bạn hoặc vừa xong.'), test: true });
+   else if (patch.notify === false) toasts.clearAll();
+ });
++// cho Nah Satellite: trạng thái từng tab như ở cột trái. Chỉ có tên tab và trạng thái, không có nội dung
++ipcMain.on('tabs', (_, projects) => { const f = path.join(DATA, 'tabs.json'); try { fs.writeFileSync(f + '.moi', JSON.stringify({ pid: process.pid, projects }), { mode: 0o600 }); fs.renameSync(f + '.moi', f); } catch {} });
+ ipcMain.on('touched', (_, n, work) => { touched = n; atWork = work || 0; });
+ // ---------- tự cập nhật từ GitHub ----------
+ const up = require('../bin/update'), ROOT = path.join(__dirname, '..');
+diff --git a/src/preload.js b/src/preload.js
+index c5d968f..7365840 100644
+--- a/src/preload.js
++++ b/src/preload.js
+@@ -4,7 +4,7 @@ const tell = ch => (...a) => ipcRenderer.send(ch, ...a);
+ const on = ch => fn => { ipcRenderer.on(ch, (_e, ...a) => fn(...a)); };
+ contextBridge.exposeInMainWorld('nah', {
+   lang: ipcRenderer.sendSync('lang'), init: call('init'), pick: call('pick'), recent: call('recent'), describe: call('describe'), loose: call('loose'), branches: call('branches'), confirm: call('confirm'),
+-  save: tell('save'), touched: tell('touched'), attention: tell('attention'), notify: tell('notify'), unnotify: tell('unnotify'), onGoto: on('goto'), onTick: on('tick'), onWebOpen: on('web:open'), onWebKey: on('web:key'),
++  save: tell('save'), touched: tell('touched'), tabs: tell('tabs'), attention: tell('attention'), notify: tell('notify'), unnotify: tell('unnotify'), onGoto: on('goto'), onTick: on('tick'), onWebOpen: on('web:open'), onWebKey: on('web:key'),
+   openUrl: tell('open-url'), reveal: tell('reveal'), code: tell('code'),
+   spawn: call('pty:spawn'), write: tell('pty:write'), resize: tell('pty:resize'), kill: tell('pty:kill'),
+   chatStart: call('chat:start'), chatSend: call('chat:send'), chatAnswer: call('chat:answer'), chatInterrupt: call('chat:interrupt'),

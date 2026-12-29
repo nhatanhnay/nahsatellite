@@ -1,0 +1,14 @@
+const test = require('node:test'), assert = require('node:assert'), alerts = require('../src/alerts');
+const T0 = 1.8e12, S = (state, o = {}) => ({ key: 'a', state, project: 'web', ai: 'Claude', ask: 'Xin phép chạy lệnh', since: T0, end: 0, bad: false, ...o });
+const run = steps => { const out = [], a = alerts(x => out.push(x)); for (const [at, ...l] of steps) a(l, T0 + at * 1000); return out; };
+test('cần bạn quá 15 giây thì báo, đúng một lần', () => { const o = run([[0, S('run')], [2, S('need')], [10, S('need')], [18, S('need')], [60, S('need')]]); assert.equal(o.length, 1); assert.equal(o[0].note.title, 'web cần bạn'); assert.equal(o[0].note.body, 'Claude: Xin phép chạy lệnh'); });
+test('trả lời ngay thì không báo', () => assert.equal(run([[0, S('run')], [2, S('need')], [12, S('run')], [60, S('run')]]).length, 0));
+test('hỏi lần nữa thì báo lần nữa', () => assert.equal(run([[0, S('run')], [2, S('need')], [18, S('need')], [20, S('run')], [30, S('need')], [46, S('need')]]).length, 2));
+test('Satellite vừa mở thì không báo những gì có sẵn', () => assert.equal(run([[0, S('need')], [60, S('need')]]).length, 0));
+test('lượt dài xong thì báo, lượt ngắn thì thôi', () => { assert.equal(run([[0, S('run')], [90, S('done', { end: T0 + 90e3 })], [106, S('done', { end: T0 + 90e3 })]])[0].note.title, 'web vừa xong'); assert.equal(run([[0, S('run')], [30, S('done', { end: T0 + 30e3 })], [50, S('done', { end: T0 + 30e3 })]]).length, 0); });
+test('lượt ngắn mà lỗi hay hết limit thì vẫn báo', () => { for (const [o, w] of [[{ bad: true }, 'web dừng vì lỗi'], [{ limit: { at: 1 } }, 'web hết limit']]) assert.equal(run([[0, S('run')], [5, S('done', { end: T0 + 5e3, ...o })], [21, S('done', { end: T0 + 5e3, ...o })]])[0].note.title, w); });
+test('đang xem trong Nah Center lúc nó xong thì không báo', () => assert.equal(run([[0, S('run')], [90, S('done')], [94, S('idle')], [120, S('idle')]]).length, 0));
+test('chạy tiếp ngay sau khi xong thì không báo', () => assert.equal(run([[0, S('run')], [90, S('done')], [95, S('run')], [120, S('run')]]).length, 0));
+test('terminal chỉ báo khi có câu hỏi', () => { assert.equal(run([[0, S('run', { term: true })], [90, S('done', { term: true })], [120, S('done', { term: true })]]).length, 0); assert.equal(run([[0, S('run', { term: true })], [90, S('need', { term: true })], [120, S('need', { term: true })]]).length, 1); });
+test('hết cần thì tin gửi lại sau cũng bị bỏ', () => { let a; const s = alerts(x => { a = x; }); s([S('run')], T0); s([S('need')], T0 + 1000); s([S('need')], T0 + 17000); assert.equal(a.still(), true); s([S('run')], T0 + 19000); assert.equal(a.still(), false); });
+test('thông báo không có tên phiên', () => { const o = run([[0, S('run', { title: 'BI-MAT' })], [2, S('need', { title: 'BI-MAT' })], [18, S('need', { title: 'BI-MAT' })]]); assert.equal(JSON.stringify(o).includes('BI-MAT'), false); });

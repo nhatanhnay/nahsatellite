@@ -1,0 +1,13 @@
+{
+  "name": "nah-satellite",
+  "version": "0.1.0",
+  "description": "Xem mọi project trong Nah Center từ điện thoại và laptop",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js",
+    "mau": "node src/main.js --mau",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
